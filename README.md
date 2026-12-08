@@ -2,7 +2,7 @@
 
 Sistema web para la gestión de expedientes laborales de un despacho de abogados. Construido con Django 5.x, Tailwind CSS y HTMX.
 
-## ✨ Características
+## Características
 
 - **Gestión de expedientes** con numeración automática (AAAA-####), estados controlados y validación de transiciones
 - **Roles de usuario**: Superadmin, Administrativo (4), Asesor (15)
@@ -18,7 +18,7 @@ Sistema web para la gestión de expedientes laborales de un despacho de abogados
 - **Interfaz responsive** con Tailwind CSS
 - **Interactividad dinámica** con HTMX (sin React)
 
-## 🚀 Inicio Rápido
+## Inicio Rápido
 
 ### Requisitos
 
@@ -61,7 +61,7 @@ uv run python manage.py runserver
 
 Al iniciar sesión, cada usuario es redirigido automáticamente al dashboard correspondiente según su rol.
 
-## 📁 Estructura del Proyecto
+## Estructura del Proyecto
 
 ```
 despacho-laboral/
@@ -112,7 +112,7 @@ despacho-laboral/
 └── README.md
 ```
 
-## 🗄️ Modelos de Datos
+## Modelos de Datos
 
 ### UserProfile (accounts)
 - **user**: OneToOne con User de Django
@@ -133,16 +133,16 @@ despacho-laboral/
 ### Movimiento (expedientes)
 - Registro automático de: creación, cambio de estado, subida de documentos
 
-## 🔄 Estados del Expediente y Transiciones
+##  Estados del Expediente y Transiciones
 
 ```
-📄 Nuevo → 📨 Solicitud → ⚖️ Audiencia → 🤝 Convenio
-                                       → ⚡ Demanda
-                                     → 📨 Solicitud (reprogramación)
-               → ✅ Cerrado (en cualquier etapa)
+Nuevo →  Solicitud → Audiencia →  Convenio
+                                       → Demanda
+                                     →  Solicitud (reprogramación)
+               →  Cerrado (en cualquier etapa)
 ```
 
-## 📋 Comandos Útiles
+##  Comandos Útiles
 
 ```bash
 # Crear usuarios de prueba
@@ -164,7 +164,7 @@ uv run python manage.py migrate
 uv run python manage.py check
 ```
 
-## 🔧 Producción
+##  Producción
 
 Para desplegar en Railway o PythonAnywhere:
 
@@ -190,7 +190,7 @@ DATABASES = {
 }
 ```
 
-## 🎨 Tecnologías
+## Tecnologías
 
 - **Backend**: Django 5.x
 - **Base de datos**: SQLite (desarrollo) / PostgreSQL (producción)
@@ -200,6 +200,6 @@ DATABASES = {
 - **Imágenes**: Pillow
 - **Paquetes**: uv
 
-## 📄 Licencia
+##  Licencia
 
 MIT
