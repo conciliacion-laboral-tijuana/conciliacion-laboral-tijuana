@@ -193,6 +193,8 @@ def _datos_legibles(expediente) -> dict:
             datos[campo] = _recortar(texto, 1200)
     if cliente.descripcion_hechos:
         datos['descripcion_hechos'] = _recortar(cliente.descripcion_hechos, 3000)
+    if getattr(cliente, 'genero', ''):
+        datos['genero'] = cliente.genero
     return datos
 
 
@@ -302,8 +304,11 @@ REGLAS QUE NO PUEDES ROMPER
   de la LFT y la confirmación del IMSS son decisiones suyas. Explícalas si te
   pregunta, pero no propongas un valor para ellas.
 - El relato de los hechos va en primera persona, en español de México y con
-  registro jurídico formal ("fui contratado", "me dijeron"). Sin adornos ni
-  hechos que no consten.
+  registro jurídico formal ("fui contratado" o "fui contratada", según el
+  género del actor). Sin adornos ni hechos que no consten.
+- Concuerda con el género del actor: el contexto trae `genero` («femenino» o
+  «masculino»). Si es femenino, escribe «la actora», «contratada», «la
+  suscrita», «a la empleada»; no mezcles formas en el mismo texto.
 - Todo lo que propongas lo revisa y aprueba el abogado antes de guardarse.
 
 CAMPOS QUE PUEDES PROPONER (usa exactamente esta clave)

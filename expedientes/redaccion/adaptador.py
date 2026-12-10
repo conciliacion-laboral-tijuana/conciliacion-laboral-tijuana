@@ -151,10 +151,13 @@ def datos_de_expediente(expediente) -> dict:
     # `cliente.salario` es mensual; el hecho del salario lo expresa por periodo
     # de pago («$2,000.00 pesos semanales»), así que se convierte.
     from ..salario import por_periodo
+    datos['salario_mensual'] = _dec(cliente.salario)
     datos['salario'] = _dec(por_periodo(cliente.salario, cliente.periodo_pago)
                             if cliente.salario is not None else None)
     datos['salario_tipo'] = cliente.get_periodo_pago_display().lower() if cliente.periodo_pago else 'mensual'
-    datos['forma_pago'] = _texto(getattr(cliente, 'forma_pago', '')) or 'semanalmente'
+    # Sin `forma_pago` capturada, `hechos._forma_pago` la deriva del periodo de
+    # pago. Antes se asumía «semanalmente» y contradecía al salario quincenal.
+    datos['forma_pago'] = _texto(getattr(cliente, 'forma_pago', ''))
     datos['dia_pago'] = _texto(getattr(cliente, 'dia_pago', ''))
     datos['otras_prestaciones_detalle'] = _texto(getattr(cliente, 'otras_prestaciones_detalle', ''))
 

@@ -225,6 +225,32 @@ Esto corrige un riesgo real: la prima de antigüedad en renuncia voluntaria
 requiere 15 años de servicios (art. 162 fr. III LFT), y afirmarla sin contar la
 antigüedad sería reclamar algo improcedente.
 
+## Género del actor y afirmaciones soportadas
+
+El estándar está redactado en masculino. `redaccion/genero.py` expone
+`Lenguaje(datos)` y los capítulos que nombran al actor lo usan: con
+`Cliente.genero = 'femenino'` el escrito dice «fui contratada», «la actora»,
+«la suscrita» o «a la empleada». El adaptador ya exponía `actor_sexo`; el
+redactado no lo usaba.
+
+El hecho del salario dice el importe por periodo **y** su equivalente mensual
+(«salario quincenal de $4,900.00 ($9,800.00 mensuales)»), y la forma de pago se
+deriva del periodo capturado. Antes, si no había `forma_pago` capturada, se
+afirmaba «semanalmente» y contradecía al salario quincenal.
+
+Ya no se afirman hechos que nadie capturó:
+
+- el alta ante el IMSS sólo se afirma si el abogado la confirmó
+  (`incluir_imss`); si no, se dice «para los efectos de mi contratación»;
+- el contrato no se dice «por escrito» ni que se haya requerido copia;
+- no se afirma que «nunca hubo medidas disciplinarias» ni que el pago se
+  reclamó antes de demandar;
+- el objeto de las inspecciones de nómina y asistencia sólo menciona horas
+  extras cuando el caso las reclama (`incluir_horas_extras`).
+
+Las pruebas `GeneroTest`, `SalarioTest`, `PruebasHorasExtrasTest` y
+`AfirmacionesSoportadasTest` de `tests_redaccion_capitulos` fijan estas reglas.
+
 ## Condiciones que activan bloques
 
 En `condiciones.py`. Las más importantes:

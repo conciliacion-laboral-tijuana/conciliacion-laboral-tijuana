@@ -18,6 +18,7 @@ de rescisión, la separación se presume injustificada.
 """
 
 from ..demanda_generator import _fecha_espanol, _texto_como_lista
+from .genero import Lenguaje
 
 
 def _horas(valor) -> str:
@@ -36,6 +37,7 @@ def hechos(datos: dict, calculo: dict, condiciones: dict,
     renuncia voluntaria o una separación por causa justificada (art. 46 LFT).
     """
     lista = []
+    L = Lenguaje(datos)
 
     empresa = (datos.get('demandada_razon_social')
                or datos.get('demandada_nombre_comercial') or '[EMPRESA DEMANDADA]')
@@ -48,24 +50,42 @@ def hechos(datos: dict, calculo: dict, condiciones: dict,
     salario_tipo = datos.get('salario_tipo') or 'diario'
 
     # ─── 1. Contratación ──────────────────────────────────────────────────
+    # `datos['salario']` viene por periodo de pago (el asesor captura lo que
+    # recibe en cada pago); `salario_mensual` es el importe mensual del que se
+    # deriva el diario del hecho 7. Se dicen los dos para que no se contradigan.
+    salario_mensual = datos.get('salario_mensual')
+    if datos.get('salario'):
+        salario_txt = f'un salario {salario_tipo} de ${datos["salario"]:,.2f} pesos'
+        if (salario_mensual and salario_tipo != 'mensual'
+                and salario_mensual != datos['salario']):
+            salario_txt += f' (${salario_mensual:,.2f} mensuales)'
+    else:
+        salario_txt = f'un salario {salario_tipo}'
     lista.append(
-        f'Con fecha {f_ingreso}, fui contratado en esta ciudad de {ciudad}, '
+        f'Con fecha {f_ingreso}, fui {L.contratado} en esta ciudad de {ciudad}, '
         f'{estado}, por la moral aquí demandada "{empresa}", ubicada en '
         f'{domicilio_empresa}, para prestar mis servicios de manera personal y '
         f'subordinada, los cuales siempre brindé continua e ininterrumpidamente '
-        f'a favor de estos, bajo quienes estuve supeditado a sus órdenes '
-        f'diarias bajo un horario determinado, habiéndome fijado un salario '
-        f'{salario_tipo} en contraprestación a mis servicios.'
+        f'a favor de estos, bajo quienes estuve {L.supeditado} a sus órdenes '
+        f'diarias bajo un horario determinado, habiéndome fijado {salario_txt} '
+        f'en contraprestación a mis servicios.'
     )
 
     # ─── 2. Entrevistas y documentación de ingreso al IMSS ────────────────
+    # El alta ante el IMSS sólo se afirma cuando el abogado la confirmó; si no,
+    # decir que «me dieron de alta» sería inventar un hecho.
+    if condiciones['incluir_imss']:
+        destino_docs = (f'para ser {L.admitido} de alta como su '
+                        f'{L.empleado_suyo} ante el IMSS')
+    else:
+        destino_docs = 'para los efectos de mi contratación'
     ingreso_doc = (
-        'Manifiesto que para efecto de ser admitido por los aquí demandados fui '
-        'sujeto a entrevistas a efecto de considerarme apto y viable para el '
-        'puesto a desempeñar, analizada la cual se me consideró viable para '
-        'ejercer el puesto y las labores asignadas por los aquí demandados, '
-        'quienes recabaron una serie de documentos personales que me fueron '
-        'requeridos para ser dado de alta como su empleado ante el IMSS.'
+        f'Manifiesto que para efecto de ser {L.admitido} por los aquí '
+        f'demandados fui {L.sujeto} a entrevistas a efecto de considerarme '
+        f'{L.apto} y viable para el puesto a desempeñar, analizada la cual se me '
+        f'consideró viable para ejercer el puesto y las labores asignadas por '
+        f'los aquí demandados, quienes recabaron una serie de documentos '
+        f'personales que me fueron requeridos {destino_docs}.'
     )
     if condiciones['incluir_imss']:
         ingreso_doc += (
@@ -93,12 +113,14 @@ def hechos(datos: dict, calculo: dict, condiciones: dict,
 
     # ─── 5. Contrato y puesto ─────────────────────────────────────────────
     tipo_contrato = datos.get('tipo_contrato_texto') or 'por tiempo indefinido'
+    # No se afirma que fuera «por escrito» ni que se haya requerido la copia:
+    # nada de eso se captura. Se dice sólo lo que el estándar necesita: que
+    # existió un contrato individual y el puesto asignado.
     puesto_txt = (
         f'La relación obrero-patronal antes mencionada inició mediante la '
-        f'celebración de un contrato individual de trabajo por escrito '
-        f'{tipo_contrato}, del cual no se me dio copia alguna a pesar de '
-        f'haberlo requerido en más de una ocasión, donde se me asignó el puesto '
-        f'de {puesto}.'
+        f'celebración de un contrato individual de trabajo '
+        f'{tipo_contrato}, del cual no se me dio copia alguna, donde se me '
+        f'asignó el puesto de {puesto}.'
     )
     actividades = str(datos.get('actividades') or '').strip()
     if actividades:
@@ -135,34 +157,55 @@ def hechos(datos: dict, calculo: dict, condiciones: dict,
     if calculo.get('success'):
         sd = calculo.get('salario_diario') or 0
         sdi = calculo.get('salario_diario_integrado') or 0
-        salario_txt = (
-            f'El salario base diario que venía devengando en contraprestación a '
-            f'los servicios laborales del suscrito era la cantidad de '
-            f'${sd:,.2f} pesos, y el salario diario integrado era de '
-            f'${sdi:,.2f} pesos'
-        )
+        mensual = datos.get('salario_mensual')
+        if mensual:
+            salario_txt = (
+                f'El salario mensual pactado era de ${mensual:,.2f} pesos, '
+                f'equivalente a un salario base diario de ${sd:,.2f} pesos, y '
+                f'el salario diario integrado era de ${sdi:,.2f} pesos'
+            )
+        else:
+            salario_txt = (
+                f'El salario base diario que venía devengando en contraprestación '
+                f'a los servicios laborales {L.del_suscrito} era la cantidad de '
+                f'${sd:,.2f} pesos, y el salario diario integrado era de '
+                f'${sdi:,.2f} pesos'
+            )
         componentes = calculo.get('salario_integrado_componentes') or {}
         detalle = ', '.join(
             f'{_nombre_componente(k)}: ${v:,.2f}' for k, v in componentes.items() if v
         )
         if detalle:
             salario_txt += f', integrado por {detalle}'
-        forma_pago = datos.get('forma_pago') or 'semanalmente'
+        forma_pago = _forma_pago(datos)
+        if forma_pago:
+            salario_txt += f', los cuales me eran cubiertos {forma_pago}'
         salario_txt += (
-            f', los cuales me eran cubiertos {forma_pago}. Reclamando así la '
-            f'indemnización al salario diario integrado de ${sdi:,.2f} pesos, '
-            f'es decir, en términos del artículo 84 de la Ley Federal del '
-            f'Trabajo, en el cual se establece que deberá incluirse además '
-            f'cualquiera otra cantidad o prestación que se entregue al '
-            f'trabajador a cambio de su trabajo.'
+            f'. Reclamando así la indemnización al salario diario integrado de '
+            f'${sdi:,.2f} pesos, es decir, en términos del artículo 84 de la '
+            f'Ley Federal del Trabajo, en el cual se establece que deberá '
+            f'incluirse además cualquiera otra cantidad o prestación que se '
+            f'entregue {L.al_trabajador} a cambio de su trabajo.'
         )
         lista.append(salario_txt)
     elif datos.get('salario'):
-        lista.append(
-            f'El salario que venía devengando en contraprestación a los '
-            f'servicios laborales del suscrito era la cantidad de '
-            f'${datos["salario"]:,.2f} pesos {salario_tipo}s.'
-        )
+        mensual = datos.get('salario_mensual')
+        if mensual:
+            texto_salario = (
+                f'El salario mensual que venía devengando en contraprestación a '
+                f'los servicios laborales {L.del_suscrito} era de '
+                f'${mensual:,.2f} pesos'
+            )
+        else:
+            texto_salario = (
+                f'El salario {salario_tipo} que venía devengando en '
+                f'contraprestación a los servicios laborales {L.del_suscrito} '
+                f'era de ${datos["salario"]:,.2f} pesos'
+            )
+        forma_pago = _forma_pago(datos)
+        if forma_pago:
+            texto_salario += f', que se me cubría {forma_pago}'
+        lista.append(texto_salario + '.')
 
     # ─── 8. IMSS (condicional) ────────────────────────────────────────────
     if condiciones['incluir_imss']:
@@ -175,13 +218,13 @@ def hechos(datos: dict, calculo: dict, condiciones: dict,
         )
 
     # ─── 9. Desempeño ─────────────────────────────────────────────────────
+    # Sólo se afirma lo que el actor sostiene de su propio desempeño. No se
+    # afirma que «nunca hubo medidas disciplinarias»: eso no está capturado y
+    # sería al actor a quien tocaría probarlo.
     lista.append(
-        'Durante la totalidad de la relación de trabajo desarrollé, bajo '
+        'Durante la totalidad de la relación de trabajo desempeñé, bajo '
         'protesta de decir verdad, mis actividades con estricta rectitud, '
-        'conduciéndome en todo momento con probidad y honradez, de manera tal '
-        'que jamás fui objeto de medida disciplinaria alguna por parte de los '
-        'demandados; al contrario, tuve el reconocimiento por la manera en que '
-        'siempre desempeñé mi trabajo.'
+        'conduciéndome en todo momento con probidad y honradez.'
     )
 
     # ─── 10. Antigüedad ───────────────────────────────────────────────────
@@ -217,7 +260,7 @@ def hechos(datos: dict, calculo: dict, condiciones: dict,
     folio = datos.get('folio')
     if folio:
         lista.append(
-            f'El actor agotó la instancia conciliatoria ante el Centro de '
+            f'{L.Actor} agotó la instancia conciliatoria ante el Centro de '
             f'Conciliación Laboral, según consta en el expediente número '
             f'{folio} de fecha {_fecha_espanol(datos.get("fecha_tramite"))}, sin '
             f'que se lograra acuerdo conciliatorio alguno, por lo que se expidió '
@@ -225,7 +268,7 @@ def hechos(datos: dict, calculo: dict, condiciones: dict,
         )
     else:
         lista.append(
-            'El actor agotó la instancia conciliatoria ante el Centro de '
+            f'{L.Actor} agotó la instancia conciliatoria ante el Centro de '
             'Conciliación Laboral, según consta en la constancia de no '
             'conciliación que se exhibe con la presente demanda, sin que se '
             'lograra acuerdo conciliatorio alguno.'
@@ -234,8 +277,7 @@ def hechos(datos: dict, calculo: dict, condiciones: dict,
     # ─── 15. Falta de pago ────────────────────────────────────────────────
     lista.append(
         'A la fecha de presentación de esta demanda, el demandado no ha '
-        'cubierto el pago de las prestaciones laborales que se reclaman, a '
-        'pesar de haber sido requerido para ello.'
+        'cubierto el pago de las prestaciones laborales que se reclaman.'
     )
 
     # ─── 16. Elección de acción (art. 48 LFT) ─────────────────────────────
@@ -243,7 +285,7 @@ def hechos(datos: dict, calculo: dict, condiciones: dict,
     if accion.get('accion') == 'reinstalacion':
         lista.append(
             'En atención a lo dispuesto por el artículo 48 de la Ley Federal '
-            'del Trabajo, el actor opta por la REINSTALACIÓN en el puesto que '
+            f'del Trabajo, {L.actor} opta por la REINSTALACIÓN en el puesto que '
             'venía desempeñando, por lo que no se reclama la indemnización '
             'equivalente a tres meses de salario.'
         )
@@ -259,9 +301,9 @@ def hechos(datos: dict, calculo: dict, condiciones: dict,
     # ─── 18. Documento de terminación entregado ───────────────────────────
     if not condiciones['incluir_sin_aviso']:
         lista.append(
-            'La parte demandada entregó al trabajador documentación relacionada '
-            'con la terminación de la relación laboral, misma que será ofrecida '
-            'como prueba en lo que resulte conducente.'
+            'La parte demandada entregó a la persona trabajadora documentación '
+            'relacionada con la terminación de la relación laboral, misma que '
+            'será ofrecida como prueba en lo que resulte conducente.'
         )
 
     return lista
@@ -291,9 +333,11 @@ def _texto_despido(datos: dict, condiciones: dict,
     frase = str(datos.get('despido_frase') or '').strip()
     motivo_doc = str(datos.get('despido_documento_motivo') or '').strip()
     modalidad = str(datos.get('modalidad_despido') or 'verbal').strip()
+    L = Lenguaje(datos)
 
     partes = [
-        'Bajo los términos y condiciones laborales aplicables, el suscrito '
+        'Bajo los términos y condiciones laborales aplicables, '
+        f'{L.suscrito} '
         'presté mis servicios bajo la subordinación de la empresa demandada, '
         'desempeñándome siempre a su entera complacencia. No obstante lo '
         f'anterior, el día {fecha}'
@@ -311,12 +355,12 @@ def _texto_despido(datos: dict, condiciones: dict,
     if modalidad == 'acceso':
         partes.append('se me impedía el acceso al centro de trabajo')
     elif modalidad == 'escrito' and motivo_doc:
-        partes.append(f'quedaba separado de mi puesto de trabajo por la causa que '
+        partes.append(f'quedaba {L.separado} de mi puesto de trabajo por la causa que '
                       f'se consignó en el documento respectivo: {motivo_doc}')
     elif frase:
         partes.append(f'"{frase}"')
     else:
-        partes.append('quedaba separado de mi puesto de trabajo')
+        partes.append(f'quedaba {L.separado} de mi puesto de trabajo')
 
     partes.append('. ')
 
@@ -396,24 +440,46 @@ def _texto_horas_extras(datos: dict, calculo: dict) -> str:
 
     desde = datos.get('horas_extras_periodo_inicio') or datos.get('fecha_ingreso')
     hasta = datos.get('horas_extras_periodo_fin') or datos.get('fecha_despido')
+    L = Lenguaje(datos)
 
     texto = (
-        f'El suscrito laboró horas extras durante el periodo comprendido del '
+        f'{L.Suscrito} laboró horas extras durante el periodo comprendido del '
         f'{_fecha_espanol(desde)} al {_fecha_espanol(hasta)}, '
     )
     if horas_dia:
         texto += f'consistentes en {float(horas_dia):g} horas extras diarias de {nombre_dias}. '
     if total_horas:
-        texto += f'En total, el suscrito laboró {_horas_legibles(total_horas)} de {etiqueta}, '
+        texto += f'En total, {L.suscrito} laboró {_horas_legibles(total_horas)} de {etiqueta}, '
     else:
         texto += f'consistentes en {etiqueta}, '
-    texto += ('mismas que no fueron cubiertas en tiempo y forma a pesar de '
-              'haberlas reclamado en más de una ocasión. Las horas '
+    texto += ('mismas que no fueron cubiertas en tiempo y forma. Las horas '
               'extraordinarias reclamadas corresponden exclusivamente a las '
               'semanas y días detallados en el desglose de prestaciones; no se '
               'presume un horario extraordinario constante durante toda la '
               'relación laboral.')
     return texto
+
+
+_ADVERBIO_PAGO = {
+    'diario': 'diariamente',
+    'semanal': 'semanalmente',
+    'quincenal': 'quincenalmente',
+    'mensual': 'mensualmente',
+}
+
+
+def _forma_pago(datos: dict) -> str:
+    """Cómo se cubría el salario, según el periodo capturado.
+
+    Antes se asumía «semanalmente» cuando no había un campo `forma_pago`, y el
+    escrito decía «salario quincenal… cubiertos semanalmente». Si no se conoce
+    el periodo, se omite la frase en lugar de inventarla.
+    """
+    explicita = str(datos.get('forma_pago') or '').strip()
+    if explicita:
+        return explicita
+    tipo = str(datos.get('salario_tipo') or '').strip().lower()
+    return _ADVERBIO_PAGO.get(tipo, '')
 
 
 def _horas_legibles(total_horas) -> str:

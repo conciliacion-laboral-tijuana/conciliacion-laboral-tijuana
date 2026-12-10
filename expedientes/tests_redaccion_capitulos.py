@@ -1080,3 +1080,112 @@ class DomicilioParaEscritoTest(TestCase):
 
     def test_sin_calle_ni_colonia_queda_vacio_para_marcar_el_hueco(self):
         self.assertEqual(self._domicilio(cp='22000'), '')
+
+
+class GeneroTest(TestCase):
+    """El escrito concuerda con el sexo del actor (`datos['actor_sexo']`)."""
+
+    def _texto(self, **extra):
+        datos = _datos_con_expediente(**extra)
+        cap = capitulos(datos, _calculo(), 'injustificado')
+        objetos = []
+        for prueba in cap['pruebas']:
+            obj = prueba.get('objeto')
+            if isinstance(obj, (list, tuple)):
+                objetos.extend(str(o) for o in obj)
+            elif obj:
+                objetos.append(str(obj))
+        return '\n'.join(cap['hechos'] + [p['texto'] for p in cap['pruebas']] + objetos)
+
+    def test_actora_femenina_concuerda_en_todo_el_escrito(self):
+        texto = self._texto(
+            actor_sexo='F', actor_nombre='MARIA ELENA RODRIGUEZ BALLESTEROS')
+        self.assertIn('fui contratada', texto)
+        self.assertIn('La actora agotó', texto)
+        self.assertIn('la suscrita', texto)
+        self.assertIn('a la empleada MARIA ELENA RODRIGUEZ BALLESTEROS', texto)
+        self.assertNotIn('fui contratado', texto)
+        self.assertNotIn('El actor agotó', texto)
+        self.assertNotIn('del suscrito', texto)
+
+    def test_actor_masculino_conserva_las_formulas_del_estandar(self):
+        texto = self._texto(actor_sexo='M')
+        self.assertIn('fui contratado', texto)
+        self.assertIn('El actor agotó', texto)
+        self.assertIn('del suscrito', texto)
+        self.assertNotIn('fui contratada', texto)
+
+    def test_separacion_sin_frase_concuerda_en_genero(self):
+        texto = self._texto(actor_sexo='F', despido_frase='')
+        self.assertIn('quedaba separada', texto)
+
+
+class SalarioTest(TestCase):
+    """El salario por periodo y el diario no pueden contradecirse."""
+
+    def _hechos(self, **extra):
+        datos = _datos_con_expediente(**extra)
+        return '\n'.join(capitulos(datos, _calculo(), 'injustificado')['hechos'])
+
+    def test_salario_quincenal_dice_tambien_el_mensual(self):
+        hechos = self._hechos(
+            salario=Decimal('4900.00'), salario_mensual=Decimal('9800.00'),
+            salario_tipo='quincenal', forma_pago='')
+        self.assertIn('salario quincenal de $4,900.00 pesos ($9,800.00 mensuales)',
+                      hechos)
+        self.assertIn('El salario mensual pactado era de $9,800.00 pesos', hechos)
+        self.assertIn('quincenalmente', hechos)
+        self.assertNotIn('semanalmente', hechos)
+
+    def test_sin_periodo_no_inventa_la_forma_de_pago(self):
+        hechos = self._hechos(
+            salario=Decimal('9800.00'), salario_mensual=Decimal('9800.00'),
+            salario_tipo='mensual', forma_pago='')
+        self.assertNotIn('semanalmente', hechos)
+
+
+class PruebasHorasExtrasTest(TestCase):
+    """El objeto de las inspecciones sólo habla de horas extras si se reclaman."""
+
+    def _objetos(self, **extra):
+        datos = _datos_con_expediente(**extra)
+        cap = capitulos(datos, _calculo(), 'injustificado')
+        objetos = []
+        for prueba in cap['pruebas']:
+            obj = prueba.get('objeto')
+            if isinstance(obj, (list, tuple)):
+                objetos.extend(str(o) for o in obj)
+            elif obj:
+                objetos.append(str(obj))
+        return ' '.join(objetos)
+
+    def test_sin_horas_extras_el_objeto_no_las_menciona(self):
+        objetos = self._objetos(tuvo_horas_extras=False, reclama_horas_extras=False)
+        self.assertNotIn('horas extras', objetos.lower())
+
+    def test_con_horas_extras_el_objeto_las_menciona(self):
+        objetos = self._objetos(tuvo_horas_extras=True, reclama_horas_extras=True)
+        self.assertIn('horas extras', objetos.lower())
+
+
+class AfirmacionesSoportadasTest(TestCase):
+    """No se afirman hechos que nadie capturó."""
+
+    def _hechos(self, **extra):
+        datos = _datos_con_expediente(**extra)
+        return '\n'.join(capitulos(datos, _calculo(), 'injustificado')['hechos'])
+
+    def test_sin_confirmar_imss_no_afirma_el_alta(self):
+        hechos = self._hechos(imss_confirmado=False)
+        self.assertNotIn('alta como su empleado ante el IMSS', hechos)
+        self.assertIn('para los efectos de mi contratación', hechos)
+
+    def test_no_afirma_medidas_disciplinarias_ni_requerimiento_de_pago(self):
+        hechos = self._hechos()
+        self.assertNotIn('medida disciplinaria', hechos)
+        self.assertNotIn('a pesar de haber sido requerido', hechos)
+
+    def test_no_afirma_contrato_por_escrito_ni_copia_requerida(self):
+        hechos = self._hechos()
+        self.assertNotIn('contrato individual de trabajo por escrito', hechos)
+        self.assertNotIn('haberlo requerido', hechos)

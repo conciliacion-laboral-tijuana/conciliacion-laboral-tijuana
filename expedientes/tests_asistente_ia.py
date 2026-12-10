@@ -261,6 +261,12 @@ class ContextoTest(BaseAsistenteTest):
         self.assertEqual(contexto['datos_capturados']['descripcion_hechos'],
                          'Lo corrieron el lunes.')
 
+    def test_incluye_el_genero_del_actor(self):
+        self.expediente.cliente.genero = 'femenino'
+        self.expediente.cliente.save(update_fields=['genero'])
+        contexto = asistente_ia.contexto_de(self.expediente)
+        self.assertEqual(contexto['datos_capturados']['genero'], 'femenino')
+
     def test_el_documento_no_se_corta_antes_de_los_hechos(self):
         contexto = asistente_ia.contexto_de(self.expediente)
         self.assertIn('HECHOS', contexto['documento_actual'])
