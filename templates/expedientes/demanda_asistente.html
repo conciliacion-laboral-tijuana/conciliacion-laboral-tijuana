@@ -216,6 +216,8 @@
           <span class="cuenta {% if tesis_seleccionadas %}ok{% endif %}">
             {{ tesis_seleccionadas }}
           </span>
+        {% elif clave == 'asistente' %}
+          <span class="cuenta">IA</span>
         {% else %}
           <span class="cuenta {% if estado_demanda.resumen.listo %}ok{% else %}pend{% endif %}">
             {% if estado_demanda.resumen.listo %}✓{% else %}{{ estado_demanda.resumen.pendientes }}{% endif %}
@@ -226,6 +228,9 @@
     {% endfor %}
   </nav>
 
+  {% if espacio == 'asistente' %}
+    {% include 'expedientes/_espacio_asistente.html' %}
+  {% else %}
   <form method="post" action="{% url 'demanda_asistente' expediente.pk %}?espacio={{ espacio }}"
         id="demandaForm" data-espacio="{{ espacio }}"
         data-preview-url="{% url 'demanda_vista_previa' expediente.pk %}">
@@ -290,6 +295,7 @@
       {% endif %}
     </div>
   </form>
+  {% endif %}
 
   {% if not puede_descargar %}
   <p class="text-xs text-amber-800 mt-3">

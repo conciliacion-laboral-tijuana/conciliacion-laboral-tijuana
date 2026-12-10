@@ -23,7 +23,11 @@ media/
 
 # Cachés locales de herramientas (modelos de voz, uv)
 .uv-cache/
+.uv-python/
 .whisper-cache/
+
+# Temporales de pruebas locales
+.tmp-test/
 
 # Estáticos compilados (collectstatic)
 staticfiles/

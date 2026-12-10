@@ -240,3 +240,21 @@ MAX_AUDIO_DICTADO_BYTES = env.int('MAX_AUDIO_DICTADO_BYTES', default=8 * 1024 * 
 # Domicilio que señalan las demandas para oír y recibir notificaciones (el del
 # despacho). Vacío = el del estándar (Plaza Patria), ver redaccion/proemio.py.
 DESPACHO_DOMICILIO_NOTIFICACIONES = os.environ.get('DESPACHO_DOMICILIO_NOTIFICACIONES', '')
+
+# ─── Asistente de demandas con DeepSeek ─────────────────────────────────────
+#
+# El asistente apoya al abogado a redactar y a completar los datos del
+# expediente. Sin `DEEPSEEK_API_KEY` la pestaña explica que no está configurado
+# y no se envía nada a ningún servicio externo.
+#
+# Los datos del expediente que se mandan al modelo son los del caso abierto:
+# nombre, CURP, domicilio, salario, etc. Es un servicio de terceros; el despacho
+# decide si lo habilita (ver docs/ASISTENTE_DEMANDAS.md).
+DEEPSEEK_API_KEY = env('DEEPSEEK_API_KEY', default='')
+DEEPSEEK_BASE_URL = env('DEEPSEEK_BASE_URL', default='https://api.deepseek.com')
+DEEPSEEK_MODEL = env('DEEPSEEK_MODEL', default='deepseek-chat')
+DEEPSEEK_TIMEOUT = env.int('DEEPSEEK_TIMEOUT', default=45)
+DEEPSEEK_MAX_TOKENS = env.int('DEEPSEEK_MAX_TOKENS', default=1600)
+# Tope de consultas por usuario y por hora: evita que un bucle del navegador
+# consuma la cuenta del despacho.
+DEEPSEEK_MAX_CONSULTAS_HORA = env.int('DEEPSEEK_MAX_CONSULTAS_HORA', default=40)

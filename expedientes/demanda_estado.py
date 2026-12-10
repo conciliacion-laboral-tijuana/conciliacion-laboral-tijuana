@@ -16,9 +16,9 @@ contradiciéndose entre sí:
    de la demandada. El documento se lee completo y afirma algo que nadie
    confirmó. Eso es lo que este módulo hace visible.
 
-Los cuatro espacios de la pantalla (datos · estrategia · jurisprudencia ·
-documento) y el conteo del encabezado salen de aquí, para que el semáforo no
-pueda mentir.
+Los cinco espacios de la pantalla (datos · estrategia · jurisprudencia ·
+documento · asistente) y el conteo del encabezado salen de aquí, para que el
+semáforo no pueda mentir.
 
 Regla de diseño: este módulo NO redacta ni calcula. Sólo compara lo que el
 motor (`expedientes.redaccion`) dice que consume contra lo que hay capturado.
@@ -26,7 +26,7 @@ motor (`expedientes.redaccion`) dice que consume contra lo que hay capturado.
 
 from .redaccion import datos_de_expediente, evaluar_condiciones
 
-# ─── Los cuatro espacios de trabajo ──────────────────────────────────────────
+# ─── Los cinco espacios de trabajo ───────────────────────────────────────────
 
 ESPACIOS = (
     ('datos', 'Datos del caso',
@@ -37,6 +37,9 @@ ESPACIOS = (
      'Tesis que sostienen la acción. Opcional: no bloquea la descarga.'),
     ('documento', 'Documento',
      'La demanda capítulo por capítulo, con lo que falta señalado en su lugar.'),
+    ('asistente', 'Asistente IA',
+     'Apoyo para redactar los hechos y completar los datos. Todo lo revisa y '
+     'aprueba el abogado.'),
 )
 
 # ─── Los capítulos del estándar del despacho ─────────────────────────────────

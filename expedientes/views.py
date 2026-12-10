@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.contrib.auth.models import User
 from django.contrib import messages
+from django.core.cache import cache
 from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import Q, Count, Sum
@@ -53,6 +54,7 @@ from .demanda_generator import generar_demanda_word, generar_demanda_html, html_
 from .models import Machote
 from .marcadores import get_marcadores, get_datos_faltantes, get_completitud_stats, reemplazar_marcadores
 from . import demanda_estado as estado_demanda_mod
+from . import asistente_ia as asistente_ia_mod
 from core.laboral.calculators import CONCEPTOS_DISPONIBLES
 
 
@@ -2138,20 +2140,22 @@ def demanda_vista_previa(request, pk):
 @transaction.atomic
 def demanda_asistente(request, pk):
     """Espacio de trabajo de la demanda: datos · estrategia · jurisprudencia ·
-    documento.
+    documento · asistente.
 
-    Cuatro espacios con URL propia (`?espacio=`), cada uno con los bloques que le
+    Cinco espacios con URL propia (`?espacio=`), cada uno con los bloques que le
     pertenecen, en lugar de un solo acordeón de siete bloques donde todo estaba
     en todas partes:
 
-      · datos         — actor, relación laboral, patrón y representación.
-      · estrategia    — modalidad de la separación, acción del art. 48, IMSS,
-                        hechos condicionales y prestaciones por periodos.
+      · datos          — actor, relación laboral, patrón y representación.
+      · estrategia     — modalidad de la separación, acción del art. 48, IMSS,
+                         hechos condicionales y prestaciones por periodos.
       · jurisprudencia — tesis que sostienen la acción (opcional, no bloquea).
-      · documento     — la demanda capítulo por capítulo, con los huecos
-                        señalados en su lugar y el panel de coherencia.
+      · documento      — la demanda capítulo por capítulo, con los huecos
+                         señalados en su lugar y el panel de coherencia.
+      · asistente      — chat con DeepSeek para redactar los hechos y completar
+                         datos; sus endpoints viven fuera de este formulario.
 
-    Una sola vista para los cuatro espacios: la captura ya es intrincada (guarda
+    Una sola vista para los cinco espacios: la captura ya es intrincada (guarda
     lo válido aunque algo venga mal, calcula, aprueba y finaliza) y duplicarla
     por espacio sería peor que compartirla.
 
@@ -2348,7 +2352,7 @@ def demanda_asistente(request, pk):
 
     # ─── Estado de la demanda: qué falta, dónde impacta y por qué ────
     #
-    # Una sola evaluación alimenta los cuatro espacios: el conteo del
+    # Una sola evaluación alimenta los cinco espacios: el conteo del
     # encabezado, el semáforo de cada bloque y los huecos del documento. Antes
     # cada sección decidía su propio color con un solo campo y podía decir
     # «COMPLETA» con la sección vacía.
@@ -2399,6 +2403,20 @@ def demanda_asistente(request, pk):
             })
 
     bloqueos = [r['etiqueta'] for r in estado['pendientes'] if r['obligatorio']]
+
+    # El espacio del asistente lista los pendientes como atajos al campo que
+    # los completa: sale del mismo `estado` que alimenta el semáforo.
+    asistente_pendientes = []
+    if espacio == 'asistente':
+        url_de_pendiente = _url_de_hueco(expediente)
+        for requisito in estado['pendientes']:
+            asistente_pendientes.append({
+                'etiqueta': requisito['etiqueta'],
+                'obligatorio': bool(requisito.get('obligatorio')),
+                'decision': bool(requisito.get('decision')),
+                'ayuda': requisito.get('ayuda') or '',
+                'url': url_de_pendiente(requisito),
+            })
 
     # El espacio de jurisprudencia sólo arma su biblioteca cuando se va a ver.
     contexto_jurisprudencia = {}
@@ -2467,6 +2485,9 @@ def demanda_asistente(request, pk):
         'titulo_espacio': titulo_espacio,
         'requisitos_calculo': requisitos_calculo,
         'calculo_listo_captura': calculo_listo_captura,
+        'asistente_disponible': asistente_ia_mod.disponible(),
+        'asistente_modelo': asistente_ia_mod.modelo(),
+        'asistente_pendientes': asistente_pendientes,
     })
 
 
@@ -2578,6 +2599,167 @@ def captura_voz_transcribir(request, pk):
         'texto': texto,
         'error': '' if texto else
         'No se entendió el audio. Intenta de nuevo o escribe el dato.',
+    })
+
+
+# ─── Asistente de demandas (DeepSeek) ───────────────────────────────────────
+
+def _cuota_asistente_disponible(user) -> bool:
+    """Tope de consultas por usuario y por hora.
+
+    Protege la cuenta del despacho de un bucle del navegador o de un uso
+    accidental intensivo. `DEEPSEEK_MAX_CONSULTAS_HORA=0` lo desactiva.
+    """
+    try:
+        limite = int(getattr(settings, 'DEEPSEEK_MAX_CONSULTAS_HORA', 40) or 0)
+    except (TypeError, ValueError):
+        limite = 40
+    if limite <= 0:
+        return True
+    clave = f'asistente-ia:{user.pk}:{timezone.now():%Y%m%d%H}'
+    usos = cache.get(clave, 0)
+    if usos >= limite:
+        return False
+    cache.set(clave, usos + 1, 3600)
+    return True
+
+
+@login_required
+@require_POST
+def demanda_asistente_ia_mensaje(request, pk):
+    """Una consulta al asistente, con el contexto del expediente.
+
+    Devuelve JSON: respuesta, preguntas, propuestas y borrador de hechos. Nada
+    de lo que devuelve se guarda: el abogado aplica lo que apruebe desde la
+    pantalla (`demanda_asistente_ia_aplicar`).
+    """
+    if not _puede_generar_documentos(request):
+        return JsonResponse(
+            {'error': 'No tienes permiso para generar documentos legales.'},
+            status=403)
+    expediente = get_object_or_404(get_expedientes_queryset(request.user), pk=pk)
+
+    if not asistente_ia_mod.disponible():
+        return JsonResponse({
+            'error': 'El asistente no está configurado. Agrega DEEPSEEK_API_KEY '
+                     'en el entorno del servidor.',
+        }, status=503)
+
+    try:
+        carga = json.loads(request.body or '{}')
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({'error': 'Solicitud inválida.'}, status=400)
+    if not isinstance(carga, dict):
+        return JsonResponse({'error': 'Solicitud inválida.'}, status=400)
+
+    mensaje = str(carga.get('mensaje') or '').strip()
+    if not mensaje:
+        return JsonResponse({'error': 'Escribe una consulta para el asistente.'}, status=400)
+    if len(mensaje) > 4000:
+        return JsonResponse(
+            {'error': 'La consulta es demasiado larga (máximo 4000 caracteres).'},
+            status=400)
+
+    if not _cuota_asistente_disponible(request.user):
+        return JsonResponse({
+            'error': 'Llegaste al límite de consultas por hora. Intenta más tarde.',
+        }, status=429)
+
+    from .redaccion import datos_de_expediente
+
+    datos_motor = datos_de_expediente(expediente)
+    calculo = calculo_para_demanda(expediente)
+    calculo_listo = _calculo_listo(expediente, calculo)
+    estado = estado_demanda_mod.estado(
+        expediente, calculo_listo=calculo_listo, datos=datos_motor)
+
+    try:
+        resultado = asistente_ia_mod.responder(
+            expediente, mensaje,
+            historial=carga.get('historial') or [],
+            estado=estado, calculo_listo=calculo_listo)
+    except asistente_ia_mod.AsistenteNoConfigurado:
+        return JsonResponse({'error': 'El asistente no está configurado.'}, status=503)
+    except asistente_ia_mod.AsistenteError as exc:
+        return JsonResponse({'error': exc.mensaje}, status=502)
+    return JsonResponse(resultado)
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def demanda_asistente_ia_aplicar(request, pk):
+    """Aplica las propuestas que el abogado aprobó.
+
+    Vuelve a validar cada valor con `asistente_ia.normalizar_valor` y guarda por
+    la MISMA ruta que la captura manual (`_validar_captura_demanda`): reglas,
+    unicidad de CURP y fechas coherentes se comprueban igual.
+    """
+    if not _puede_generar_documentos(request):
+        return JsonResponse(
+            {'error': 'No tienes permiso para modificar la demanda.'}, status=403)
+    expediente = get_object_or_404(
+        get_expedientes_queryset(request.user).select_for_update(), pk=pk)
+    expediente.cliente = Cliente.objects.select_for_update().get(
+        pk=expediente.cliente_id)
+
+    try:
+        carga = json.loads(request.body or '{}')
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({'error': 'Solicitud inválida.'}, status=400)
+    if not isinstance(carga, dict):
+        return JsonResponse({'error': 'Solicitud inválida.'}, status=400)
+
+    propuestas = carga.get('propuestas')
+    if not isinstance(propuestas, list) or not propuestas:
+        return JsonResponse({'error': 'No hay propuestas que aplicar.'}, status=400)
+
+    campos, descripcion, aplicadas, descartadas = {}, None, [], []
+    for propuesta in propuestas[:12]:
+        if not isinstance(propuesta, dict):
+            continue
+        campo = str(propuesta.get('campo') or '')
+        if campo not in asistente_ia_mod.CAMPOS_APLICABLES:
+            descartadas.append({'campo': campo, 'motivo': 'campo no permitido'})
+            continue
+        valor, motivo = asistente_ia_mod.normalizar_valor(campo, propuesta.get('valor'))
+        if motivo:
+            descartadas.append({'campo': campo, 'etiqueta': asistente_ia_mod.CAMPOS[campo]['etiqueta'],
+                                'motivo': motivo})
+            continue
+        if campo == 'descripcion_hechos':
+            descripcion = valor
+        else:
+            campos[campo] = valor
+
+    errores = {}
+    if campos:
+        errores, validados = _validar_captura_demanda(campos, expediente)
+        # `_validar_captura_demanda` recorre también los booleanos del acordeón
+        # (los checkboxes apagados no viajan en el POST). Aquí sólo se guarda lo
+        # que el abogado aprobó: aplicar «puesto» no puede desmarcar «hubo
+        # documento de despido».
+        datos = {campo: valor for campo, valor in validados.items()
+                 if campo in campos}
+        if datos:
+            cliente = expediente.cliente
+            cliente.save(update_fields=list(datos))
+            expediente.save(update_fields=['tipo_despido'])
+            aplicadas.extend(sorted(datos))
+
+    if descripcion is not None:
+        expediente.cliente.descripcion_hechos = descripcion
+        expediente.cliente.save(update_fields=['descripcion_hechos'])
+        aplicadas.append('descripcion_hechos')
+
+    if aplicadas:
+        messages.success(
+            request,
+            '✅ Propuestas aplicadas: ' + ', '.join(aplicadas) + '. Revísalas en el expediente.')
+    return JsonResponse({
+        'aplicadas': aplicadas,
+        'errores': errores,
+        'descartadas': descartadas,
     })
 
 

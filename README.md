@@ -15,6 +15,7 @@ Sistema web para la gestión de expedientes laborales de un despacho de abogados
 - **Exportación a Excel** de expedientes
 - **Generación de PDF** por expediente
 - **Recordatorios automáticos** por comando de gestión
+- **Asistente de demandas (opcional)**: con una clave de DeepSeek, propone un borrador de los hechos y los datos que faltan; el abogado revisa y aprueba cada propuesta (ver `docs/ASISTENTE_DEMANDAS.md`)
 - **Interfaz responsive** con Tailwind CSS
 - **Interactividad dinámica** con HTMX (sin React)
 

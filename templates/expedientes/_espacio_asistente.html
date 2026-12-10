@@ -1,0 +1,197 @@
+{% load static %}
+{% comment %}
+  Espacio 5 · Asistente IA (DeepSeek).
+
+  Apoya al abogado con dos cosas que el motor determinista no hace: redactar un
+  borrador de los hechos y proponer los datos que faltan. NADA se guarda solo:
+  cada propuesta se muestra y el abogado decide si la aplica (y al aplicarla se
+  valida con la misma ruta que la captura manual).
+{% endcomment %}
+
+<style>
+  .asistente-caja{background:#fff;border:1px solid var(--linea);border-radius:12px;
+                  display:flex;flex-direction:column;min-height:560px;overflow:hidden}
+  .asistente-cabecera{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+                      padding:16px 18px;border-bottom:1px solid var(--linea);background:#fbfcfe}
+  .asistente-cabecera h2{margin:0;font-size:16px;font-weight:700;color:var(--tinta)}
+  .asistente-cabecera p{margin:3px 0 0;font-size:12px;color:var(--gris);max-width:640px}
+  .asistente-chip{font-size:11px;font-weight:700;border-radius:999px;padding:4px 10px;
+                  background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;white-space:nowrap}
+  .asistente-chip.off{background:#fef2f2;color:var(--rojo);border-color:#fecaca}
+
+  .asistente-hilo{flex:1;overflow-y:auto;padding:18px;background:#fcfcfd;max-height:52vh}
+  .asistente-mensaje{max-width:85%;margin-bottom:12px;font-size:13.5px;line-height:1.6}
+  .asistente-mensaje p{margin:0;white-space:pre-wrap;word-break:break-word}
+  /* El saludo se escribe con saltos de línea de plantilla: se colapsan. */
+  .asistente-mensaje p.asistente-intro{white-space:normal}
+  .asistente-mensaje.bot{background:#fff;border:1px solid var(--linea);border-radius:12px 12px 12px 4px;
+                         padding:11px 13px;color:#111827;box-shadow:0 1px 1px rgba(0,0,0,.02)}
+  .asistente-mensaje.user{margin-left:auto;background:var(--azul);color:#fff;border-radius:12px 12px 4px 12px;
+                          padding:11px 13px}
+  .asistente-mensaje.error{background:var(--rojo-suave);border:1px solid #fecaca;color:#7f1d1d;
+                           border-radius:12px;padding:11px 13px}
+  .asistente-mensaje.esperando{color:var(--gris);font-style:italic}
+  .asistente-mensaje ul{margin:8px 0 0;padding-left:20px}
+  .asistente-mensaje li{margin:3px 0}
+
+  .asistente-tarjeta{border:1px solid #dbeafe;background:var(--azul-suave);border-radius:10px;
+                     padding:11px 12px;margin:8px 0}
+  .asistente-tarjeta h4{margin:0 0 4px;font-size:12.5px;color:#1e3a8a}
+  .asistente-valor{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12.5px;
+                   background:#fff;border:1px solid #bfdbfe;border-radius:6px;padding:6px 8px;
+                   margin:5px 0;white-space:pre-wrap;word-break:break-word}
+  .asistente-motivo{margin:4px 0 8px;font-size:11.5px;color:#475569}
+  .asistente-acciones{display:flex;gap:8px;flex-wrap:wrap}
+  .asistente-acciones .btn-link{padding:6px 11px;font-size:12px}
+  .asistente-borrador{font-family:Georgia,"Times New Roman",serif;font-size:13px;line-height:1.65;
+                      background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:11px 13px;
+                      margin:6px 0;white-space:pre-wrap;text-align:justify;max-height:280px;overflow:auto}
+
+  .asistente-compositor{display:flex;gap:10px;align-items:flex-end;padding:12px 14px;
+                        border-top:1px solid var(--linea);background:#fff}
+  .asistente-compositor textarea{flex:1;resize:vertical;min-height:46px;max-height:160px;
+                                 border:1px solid #d1d5db;border-radius:9px;padding:9px 11px;
+                                 font-size:13.5px;font-family:inherit;color:#111827}
+  .asistente-compositor textarea:focus{outline:2px solid #93c5fd;border-color:#60a5fa}
+  .asistente-compositor textarea:disabled{background:#f9fafb;color:#9ca3af}
+  .asistente-pie{margin:0;padding:0 14px 12px;font-size:11px;color:var(--gris);background:#fff}
+
+  .asistente-pendiente{display:flex;gap:9px;align-items:flex-start;text-decoration:none;color:var(--tinta);
+                       border:1px solid transparent;border-radius:8px;padding:8px 6px;font-size:12.5px}
+  .asistente-pendiente:hover{background:var(--fondo);border-color:var(--linea)}
+  .asistente-pendiente .marca{flex:0 0 16px;height:16px;border-radius:50%;display:grid;place-items:center;
+                              font-size:10px;font-weight:800;margin-top:2px}
+  .asistente-pendiente.obligatorio .marca{background:#fee2e2;color:var(--rojo)}
+  .asistente-pendiente .marca{background:#e5e7eb;color:#4b5563}
+  .asistente-pendiente strong{display:block;font-weight:600}
+  .asistente-pendiente em{display:block;font-size:10px;font-style:normal;font-weight:700;color:#6d28d9;
+                          text-transform:uppercase;letter-spacing:.04em;margin-top:1px}
+  .asistente-pendiente small{display:block;color:var(--gris);font-size:11px;margin-top:2px}
+  .asistente-atajo{display:block;width:100%;text-align:left;border:1px solid var(--linea);background:#fff;
+                   border-radius:8px;padding:8px 10px;font-size:12.5px;color:#1d4ed8;cursor:pointer;margin-top:6px}
+  .asistente-atajo:hover{background:var(--azul-suave);border-color:#bfdbfe}
+  .asistente-ok{font-size:12.5px;color:var(--verde);margin:8px 0 0}
+</style>
+
+<div class="dem-layout asistente" id="asistente"
+     data-mensaje-url="{% url 'demanda_asistente_ia_mensaje' expediente.pk %}"
+     data-aplicar-url="{% url 'demanda_asistente_ia_aplicar' expediente.pk %}"
+     data-disponible="{% if asistente_disponible %}1{% else %}0{% endif %}">
+  <div class="asistente-caja">
+    <div class="asistente-cabecera">
+      <div>
+        <h2>Asistente de demandas</h2>
+        <p>
+          Te ayuda a redactar los hechos y a completar los datos del expediente.
+          Todo lo que proponga lo revisas tú antes de guardarlo.
+        </p>
+      </div>
+      <span class="asistente-chip {% if not asistente_disponible %}off{% endif %}">
+        {% if asistente_disponible %}{{ asistente_modelo }}{% else %}sin configurar{% endif %}
+      </span>
+    </div>
+
+    {% if not asistente_disponible %}
+      <div class="aviso ojo" style="margin:14px 16px 0">
+        <strong>El asistente todavía no está configurado.</strong>
+        El servidor necesita la variable <code>DEEPSEEK_API_KEY</code>; sin ella no
+        se envía nada a ningún servicio externo. Consulta
+        <code>docs/ASISTENTE_DEMANDAS.md</code>.
+      </div>
+    {% endif %}
+
+    <div class="asistente-hilo" id="asistente-hilo" aria-live="polite" aria-label="Conversación con el asistente">
+      <div class="asistente-mensaje bot">
+        <p class="asistente-intro">
+          Tengo el expediente <strong>{{ expediente.numero }}</strong> de
+          {{ cliente.nombre|default:'el actor' }}.
+          {% if estado_demanda.resumen.pendientes %}
+            {% if estado_demanda.resumen.obligatorios %}
+              Falta{{ estado_demanda.resumen.obligatorios|pluralize:"n" }}
+              <strong>{{ estado_demanda.resumen.obligatorios }}</strong>
+              requisito{{ estado_demanda.resumen.obligatorios|pluralize }}
+              obligatorio{{ estado_demanda.resumen.obligatorios|pluralize }}.
+            {% endif %}
+            {% if estado_demanda.resumen.opcionales %}
+              Hay {{ estado_demanda.resumen.opcionales }}
+              dato{{ estado_demanda.resumen.opcionales|pluralize }} del relato por afinar.
+            {% endif %}
+          {% else %}
+            El expediente ya no tiene datos pendientes.
+          {% endif %}
+          Puedo preguntarte lo que falta, redactar un borrador de los hechos o
+          revisar el documento contigo.
+        </p>
+      </div>
+      {% if not asistente_disponible %}
+      <div class="asistente-mensaje bot esperando">
+        <p>Configura la clave para empezar a consultar al asistente.</p>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="asistente-compositor">
+      <label for="asistente-entrada" class="sr-only">Consulta para el asistente</label>
+      <textarea id="asistente-entrada" rows="2"
+                placeholder="Pregunta algo o pide que redacte los hechos…"
+                {% if not asistente_disponible %}disabled{% endif %}></textarea>
+      <button type="button" id="asistente-enviar" class="btn-link btn-azul"
+              {% if not asistente_disponible %}disabled aria-disabled="true"{% endif %}>
+        <i class="fas fa-paper-plane text-xs"></i> Enviar
+      </button>
+    </div>
+    <p class="asistente-pie">
+      Enter envía · Shift+Enter hace un salto de línea · El contexto del expediente
+      se envía a DeepSeek para generar la respuesta.
+    </p>
+  </div>
+
+  <aside class="dem-lateral">
+    <div class="panel-lateral">
+      <h3>Lo que falta</h3>
+      <p>Atajos al campo que completa cada dato.</p>
+      {% for pendiente in asistente_pendientes %}
+        <a class="asistente-pendiente {% if pendiente.obligatorio %}obligatorio{% endif %}"
+           href="{{ pendiente.url }}">
+          <span class="marca">{% if pendiente.obligatorio %}!{% else %}·{% endif %}</span>
+          <span>
+            <strong>{{ pendiente.etiqueta }}</strong>
+            {% if pendiente.decision %}<em>Decisión del abogado</em>{% endif %}
+            {% if pendiente.ayuda %}<small>{{ pendiente.ayuda }}</small>{% endif %}
+          </span>
+        </a>
+      {% empty %}
+        <p class="asistente-ok">✓ No falta ningún dato para presentar la demanda.</p>
+      {% endfor %}
+    </div>
+
+    <div class="panel-lateral">
+      <h3>Atajos</h3>
+      <p>Consultas frecuentes, listas para enviar.</p>
+      <button type="button" class="asistente-atajo" data-prompt="¿Qué datos faltan y en qué orden los capturo?">
+        ¿Qué me falta?
+      </button>
+      <button type="button" class="asistente-atajo" data-prompt="Redacta un borrador del capítulo de hechos con los datos capturados. No inventes nada: si falta un dato, déjalo señalado.">
+        Redactar los hechos
+      </button>
+      <button type="button" class="asistente-atajo" data-prompt="Revisa el documento actual y dime qué afirmaciones no están sustentadas por los datos capturados.">
+        Revisar el documento
+      </button>
+      <button type="button" class="asistente-atajo" data-prompt="¿Cómo se contestaría si el patrón alega que firmé una renuncia voluntaria?">
+        Si alegan renuncia
+      </button>
+    </div>
+
+    <div class="panel-lateral">
+      <h3>Antes de aplicar</h3>
+      <p>
+        El asistente no calcula importes ni elige la estrategia: eso sale del
+        cálculo aprobado y de tus decisiones. Revisa cada propuesta; las fechas,
+        montos y datos personales son tu responsabilidad.
+      </p>
+    </div>
+  </aside>
+</div>
+
+<input type="hidden" id="asistente-csrf" value="{{ csrf_token }}">
+<script src="{% static 'js/asistente_ia.js' %}" defer></script>

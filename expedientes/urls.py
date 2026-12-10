@@ -83,6 +83,11 @@ urlpatterns = [
          views.captura_voz_interpretar, name='captura_voz_interpretar'),
     path('expedientes/<int:pk>/captura-voz/transcribir/',
          views.captura_voz_transcribir, name='captura_voz_transcribir'),
+    # Asistente de demandas con DeepSeek (consulta y aplicación de propuestas)
+    path('expedientes/<int:pk>/demanda/asistente-ia/mensaje/',
+         views.demanda_asistente_ia_mensaje, name='demanda_asistente_ia_mensaje'),
+    path('expedientes/<int:pk>/demanda/asistente-ia/aplicar/',
+         views.demanda_asistente_ia_aplicar, name='demanda_asistente_ia_aplicar'),
     # Representación legal (apoderados y autorizados del proemio)
     path('expedientes/<int:pk>/demanda/copiar-representacion/',
          views.copiar_representacion, name='copiar_representacion'),

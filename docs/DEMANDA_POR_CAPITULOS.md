@@ -43,6 +43,11 @@ se bloquea es el documento que se lleva al Tribunal. La lista de lo que bloquea 
 
 > Para capturar los datos del actor, la relación laboral, el patrón y la separación
 > **hablando** (en lugar de teclearlos), ver [`docs/CAPTURA_POR_VOZ.md`](CAPTURA_POR_VOZ.md).
+>
+> Para redactar un borrador de los hechos y completar los datos que faltan con
+> apoyo de un modelo de lenguaje (DeepSeek), ver
+> [`docs/ASISTENTE_DEMANDAS.md`](ASISTENTE_DEMANDAS.md). El asistente no cambia
+> el motor: lo que propone se aplica sólo si el abogado lo aprueba.
 
 ### Bloque de representación legal
 

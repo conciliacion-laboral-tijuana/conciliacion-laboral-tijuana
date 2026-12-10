@@ -1,6 +1,6 @@
 """Pruebas del estado de la demanda (`expedientes.demanda_estado`).
 
-Lo que se fija aquí es el contrato del que dependen los cuatro espacios de la
+Lo que se fija aquí es el contrato del que dependen los espacios de la
 pantalla: qué cuenta como hueco, qué como decisión, qué coherencias se avisan y
 cómo se marca el documento. El defecto que estas pruebas impiden que vuelva es
 el semáforo que decía «COMPLETA» con la sección vacía.
