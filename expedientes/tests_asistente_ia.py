@@ -247,6 +247,19 @@ class ContextoTest(BaseAsistenteTest):
         self.assertEqual(contexto['datos_capturados']['descripcion_hechos'],
                          'Lo corrieron el lunes.')
 
+    def test_el_documento_no_se_corta_antes_de_los_hechos(self):
+        contexto = asistente_ia.contexto_de(self.expediente)
+        self.assertIn('HECHOS', contexto['documento_actual'])
+        self.assertNotIn('texto recortado', contexto['documento_actual'])
+
+    def test_si_el_documento_es_enorme_avisa_que_se_recorto(self):
+        with patch('expedientes.redaccion.generar_texto_completo',
+                   return_value='x' * (asistente_ia._MAX_DOCUMENTO + 100)):
+            contexto = asistente_ia.contexto_de(self.expediente)
+        self.assertIn('texto recortado', contexto['documento_actual'])
+        self.assertLessEqual(len(contexto['documento_actual']),
+                             asistente_ia._MAX_DOCUMENTO + 100)
+
 
 # ─── Endpoint de consulta ───────────────────────────────────────────────────
 

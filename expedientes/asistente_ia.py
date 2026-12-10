@@ -126,6 +126,9 @@ _MAX_PROPUESTAS = 8
 _MAX_HISTORIAL = 10
 _MAX_MENSAJE = 4000
 _MAX_TEXTO = 5000
+# El escrito completo cabe entero en el contexto de DeepSeek; el tope sólo evita
+# mandar un documento absurdamente largo.
+_MAX_DOCUMENTO = 24000
 
 
 # ─── Configuración ──────────────────────────────────────────────────────────
@@ -244,6 +247,14 @@ def contexto_de(expediente, estado=None, calculo_listo=False) -> dict:
     except Exception:
         logger.exception('No se pudo armar el texto de la demanda para el asistente')
 
+    # El escrito completo ronda las 20 000 letras: se manda entero mientras
+    # quepa. Si se recorta, se avisa en el propio texto para que el modelo no
+    # confunda el corte con el final del capítulo (decía «los hechos quedan
+    # truncados» cuando en realidad era el contexto).
+    if len(documento) > _MAX_DOCUMENTO:
+        documento = (documento[:_MAX_DOCUMENTO].rstrip()
+                     + '\n\n[… texto recortado por espacio; el escrito continúa …]')
+
     return {
         'expediente': expediente.numero,
         'tipo_separacion': expediente.get_tipo_despido_display(),
@@ -252,7 +263,7 @@ def contexto_de(expediente, estado=None, calculo_listo=False) -> dict:
         'datos_capturados': datos,
         'faltantes': pendientes,
         'resumen_estado': resumen,
-        'documento_actual': _recortar(documento, 6000),
+        'documento_actual': documento,
     }
 
 
