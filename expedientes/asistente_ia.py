@@ -320,14 +320,17 @@ bloques de código:
     {"campo": "clave_de_la_lista", "valor": "valor con el formato del tipo",
       "motivo": "por qué lo propones, en una frase"}
   ],
-  "borrador_hechos": "texto listo para el capítulo de hechos, o cadena vacía"
+  "borrador_hechos": "narración para el capítulo de hechos, o cadena vacía"
 }
 
 - "propuestas": máximo 8; sólo campos de la lista; valor con el formato que
   indica su tipo (fechas AAAA-MM-DD, horas HH:MM, montos sin signos ni comas).
 - "preguntas": máximo 3; sólo las que de verdad hacen falta.
-- "borrador_hechos": vacío salvo que el abogado pida redactar los hechos o
-  haya material suficiente; nunca agregues hechos que no consten.
+- "borrador_hechos": SÓLO la narración en primera persona, sin el encabezado
+  «CAPÍTULO DE HECHOS» y sin numeración (1.-, 2.-): se inserta como un hecho
+  más del escrito. Máximo tres párrafos. Vacío salvo que el abogado pida
+  redactar los hechos o haya material suficiente; nunca agregues hechos que no
+  consten.
 """
 
 
@@ -432,6 +435,22 @@ def _texto(valor, limite=_MAX_TEXTO) -> str:
     return str(valor).strip()[:limite]
 
 
+_ENCABEZADO_HECHOS = re.compile(
+    r'^\s*(cap[ií]tulo\s+de\s+hechos|hechos)\s*:?\s*$', re.IGNORECASE)
+
+
+def _quitar_encabezado_hechos(texto: str) -> str:
+    """Quita el título del capítulo si el modelo lo repitió.
+
+    El borrador se inserta como un hecho más del escrito. Si empieza con
+    «CAPÍTULO DE HECHOS», la demanda saldría con el capítulo duplicado.
+    """
+    lineas = (texto or '').strip().splitlines()
+    while lineas and _ENCABEZADO_HECHOS.match(lineas[0]):
+        lineas.pop(0)
+    return '\n'.join(lineas).strip()
+
+
 def _valor_valido(campo, valor):
     """Devuelve (valor_normalizado, motivo_de_rechazo)."""
     info = CAMPOS[campo]
@@ -482,8 +501,12 @@ def _valor_valido(campo, valor):
             return None, 'no es una de las opciones permitidas'
         return normal, None
 
-    return _texto(crudo, info.get('maximo', _MAX_TEXTO)), None
-
+    texto = _texto(crudo, info.get('maximo', _MAX_TEXTO))
+    if campo == 'circunstancias_despido':
+        # El relato entra como un hecho más: no puede repetir el título del
+        # capítulo ni el escrito saldría con «CAPÍTULO DE HECHOS» dos veces.
+        texto = _quitar_encabezado_hechos(texto)
+    return texto, None
 
 def normalizar_valor(campo, valor):
     """Valida el valor de una propuesta que llega del navegador.
@@ -547,7 +570,8 @@ def _limpiar_resultado(datos: dict) -> dict:
         'respuesta': _texto(datos.get('respuesta'), 6000),
         'preguntas': preguntas,
         'propuestas': propuestas,
-        'borrador_hechos': _texto(datos.get('borrador_hechos'), 4000),
+        'borrador_hechos': _quitar_encabezado_hechos(
+            _texto(datos.get('borrador_hechos'), 4000)),
         'descartadas': descartadas,
     }
 

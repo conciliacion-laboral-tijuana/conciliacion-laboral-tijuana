@@ -161,6 +161,13 @@ class ValoresTest(TestCase):
         self.assertIsNone(valor)
         self.assertTrue(motivo)
 
+    def test_las_circunstancias_no_repiten_el_encabezado_del_capitulo(self):
+        valor, motivo = asistente_ia.normalizar_valor(
+            'circunstancias_despido',
+            'CAPÍTULO DE HECHOS\n\nEl viernes me dijeron que no volviera.')
+        self.assertIsNone(motivo)
+        self.assertEqual(valor, 'El viernes me dijeron que no volviera.')
+
 
 # ─── Lectura de la respuesta del modelo ─────────────────────────────────────
 
@@ -222,6 +229,13 @@ class LimpiezaRespuestaTest(TestCase):
         limpio = asistente_ia._limpiar_resultado(
             asistente_ia._json_de('"No pude entender la consulta."'))
         self.assertEqual(limpio['respuesta'], 'No pude entender la consulta.')
+
+    def test_el_borrador_no_repite_el_encabezado_del_capitulo(self):
+        limpio = asistente_ia._limpiar_resultado({
+            'borrador_hechos': 'CAPÍTULO DE HECHOS:\n\n1.- Fui contratada.',
+        })
+        self.assertFalse(limpio['borrador_hechos'].lower().startswith('capítulo'))
+        self.assertIn('Fui contratada', limpio['borrador_hechos'])
 
 
 # ─── Contexto que sale del despacho ─────────────────────────────────────────

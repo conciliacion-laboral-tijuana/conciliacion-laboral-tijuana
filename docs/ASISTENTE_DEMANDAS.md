@@ -122,7 +122,7 @@ trata como un quinto espacio; no toca el motor de redacción ni el cálculo.
     --settings=config.settings_test
 ```
 
-51 pruebas: configuración, campos permitidos, validación de fechas/horas/montos,
+53 pruebas: configuración, campos permitidos, validación de fechas/horas/montos,
 limpieza de la respuesta del modelo, contexto sin datos de contacto, permisos,
 tope por hora y la pantalla. No llaman a DeepSeek: el proveedor se simula con
 `patch('expedientes.asistente_ia._pedir_a_deepseek')`.
